@@ -12,6 +12,12 @@ using System.Windows.Forms;
 const int Port = 8765;
 var dataDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "RemoteOS");
 Directory.CreateDirectory(dataDir);
+// Capture and cursor coordinates must use real pixels on scaled (125%/150%) displays.
+Native.SetProcessDPIAware();
+var jpegCodec = ImageCodecInfo.GetImageEncoders().First(codec => codec.FormatID == ImageFormat.Jpeg.Guid);
+var jpegParameters = new EncoderParameters(1);
+// Quality 60 keeps frames small enough for smooth streaming over Wi-Fi.
+jpegParameters.Param[0] = new EncoderParameter(System.Drawing.Imaging.Encoder.Quality, 60L);
 var trustedPath = Path.Combine(dataDir, "trusted.json");
 var pendingPath = Path.Combine(dataDir, "pending.txt");
 var trusted = LoadTrusted(trustedPath);
@@ -114,7 +120,7 @@ async Task ServeSocket(WebSocket socket)
                 using (var graphics = Graphics.FromImage(bitmap))
                     graphics.CopyFromScreen(0, 0, 0, 0, bitmap.Size);
                 using var stream = new MemoryStream();
-                bitmap.Save(stream, ImageFormat.Jpeg);
+                bitmap.Save(stream, jpegCodec, jpegParameters);
                 await socket.SendAsync(new ArraySegment<byte>(stream.ToArray()), WebSocketMessageType.Binary, true, stop.Token);
                 await Task.Delay(100, stop.Token);
             }
@@ -136,8 +142,15 @@ async Task ServeSocket(WebSocket socket)
                     if (result.MessageType == WebSocketMessageType.Close) return;
                     message.Write(buffer, 0, result.Count);
                 } while (!result.EndOfMessage);
-                using var document = JsonDocument.Parse(message.ToArray());
-                ApplyControl(document.RootElement);
+                try
+                {
+                    using var document = JsonDocument.Parse(message.ToArray());
+                    ApplyControl(document.RootElement);
+                }
+                catch (Exception ex) when (ex is JsonException or KeyNotFoundException or InvalidOperationException or FormatException)
+                {
+                    // A malformed control message must not drop the whole connection.
+                }
             }
             catch { break; }
         }
@@ -174,6 +187,13 @@ void ApplyControl(JsonElement message)
         case "text":
             Native.SendText(message.GetProperty("value").GetString() ?? "");
             break;
+        case "key":
+            switch (message.GetProperty("name").GetString())
+            {
+                case "enter": Native.SendKey(0x0D); break;
+                case "backspace": Native.SendKey(0x08); break;
+            }
+            break;
     }
 }
 
@@ -209,10 +229,23 @@ static class Native
         public uint Time;
         public UIntPtr ExtraInfo;
     }
+    [StructLayout(LayoutKind.Sequential)] internal struct MouseInput
+    {
+        public int dx;
+        public int dy;
+        public uint MouseData;
+        public uint Flags;
+        public uint Time;
+        public UIntPtr ExtraInfo;
+    }
+    // The union must include MOUSEINPUT (the largest member) so sizeof(INPUT) matches Windows (40 bytes on x64);
+    // otherwise SendInput rejects the call and typing silently does nothing.
     [StructLayout(LayoutKind.Explicit)] internal struct InputUnion
     {
+        [FieldOffset(0)] public MouseInput Mouse;
         [FieldOffset(0)] public KeyboardInput Keyboard;
     }
+    [DllImport("user32.dll")] internal static extern bool SetProcessDPIAware();
     [StructLayout(LayoutKind.Sequential)] internal struct Input
     {
         public uint Type;
@@ -223,6 +256,8 @@ static class Native
     {
         foreach (var character in value)
         {
+            if (character == '\n') { SendKey(0x0D); continue; }
+            if (character == '\r') continue;
             var inputs = new Input[2];
             inputs[0].Type = 1;
             inputs[0].Data.Keyboard = new KeyboardInput { ScanCode = character, Flags = 0x0004 };
@@ -230,5 +265,14 @@ static class Native
             inputs[1].Data.Keyboard = new KeyboardInput { ScanCode = character, Flags = 0x0004 | 0x0002 };
             SendInput(2, inputs, Marshal.SizeOf<Input>());
         }
+    }
+    internal static void SendKey(ushort virtualKey)
+    {
+        var inputs = new Input[2];
+        inputs[0].Type = 1;
+        inputs[0].Data.Keyboard = new KeyboardInput { VirtualKey = virtualKey, Flags = 0 };
+        inputs[1].Type = 1;
+        inputs[1].Data.Keyboard = new KeyboardInput { VirtualKey = virtualKey, Flags = 0x0002 };
+        SendInput(2, inputs, Marshal.SizeOf<Input>());
     }
 }

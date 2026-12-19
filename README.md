@@ -6,7 +6,8 @@ RemoteOS is a Windows remote-display and input-control system with an iPhone cli
 
 - Live Windows screen preview over a local network.
 - Mouse mode (move, left/right click) and touchpad mode.
-- iPhone keyboard text input.
+- iPhone keyboard text input, including Enter and Backspace.
+- Automatic reconnect when the Wi-Fi connection drops briefly.
 - First-use device pairing with explicit approval on Windows and persistent trusted-device keys.
 - Optional Wake-on-LAN packet sender for a configured PC.
 
@@ -47,6 +48,17 @@ bash build.sh
 ```
 
 Output: `build/RemoteOS.ipa`. The IPA is unsigned; sign it with your Apple development team before installing on a physical iPhone.
+
+## Finding the PC on Wi-Fi
+
+The app scans the iPhone's own Wi-Fi subnet (up to a /24 around the iPhone's address) for the host and lists every PC it finds. If "No RemoteOS PC found" appears:
+
+- Make sure the host is running (it starts hidden at Windows logon) and the iPhone is on the same Wi-Fi as the PC, not on a guest/isolated network.
+- Windows must classify the Wi-Fi as **Private**; the firewall rule is limited to Private networks. `install.ps1` warns if the network is Public.
+- Allow **Local Network** access for RemoteOS in iOS Settings > Privacy & Security > Local Network.
+- As a fallback, open "Enter IP manually" in the app and type the PC's IPv4 address (printed by `install.ps1`).
+
+Each PC gets its own pairing key, so you can pair with several computers. Use Settings > "Forget pairing for this PC" to re-pair.
 
 ## Wake-on-LAN
 
