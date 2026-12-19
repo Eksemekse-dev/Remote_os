@@ -50,7 +50,7 @@ struct ContentView: View {
                     }
                 } else {
                     RoundedRectangle(cornerRadius: 18).fill(.gray.opacity(0.15))
-                        .overlay(Text(mode == "Mouse" ? "Drag to move • Tap to click • Long press for right click" : "Touchpad • Drag to move • Two-finger scroll"))
+                        .overlay(Text(mode == "Mouse" ? "Drag to move • Tap to click • Long press for right click" : "Touchpad • Drag to move • Tap to click"))
                         .gesture(DragGesture(minimumDistance: 1)
                             .onChanged { value in
                                 let dx = Int(value.translation.width - lastDrag.width)
@@ -62,6 +62,10 @@ struct ContentView: View {
                         .onTapGesture { send(["type":"click"]) }
                         .onLongPressGesture { send(["type":"rightClick"]) }
                         .frame(minHeight: 240)
+                    HStack {
+                        Button("Scroll up") { send(["type":"scroll", "delta":120]) }
+                        Button("Scroll down") { send(["type":"scroll", "delta":-120]) }
+                    }
                 }
 
                 HStack {
