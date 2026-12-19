@@ -224,19 +224,18 @@ private enum LocalNetwork {
                 if name.hasPrefix("en"), (interface.ifa_flags & UInt32(IFF_LOOPBACK)) == 0 {
                     let ipSocket = address.withMemoryRebound(to: sockaddr_in.self, capacity: 1) { $0.pointee }
                     let maskSocket = netmask.withMemoryRebound(to: sockaddr_in.self, capacity: 1) { $0.pointee }
-                    let ip = ntohl(ipSocket.sin_addr.s_addr)
-                    let mask = ntohl(maskSocket.sin_addr.s_addr)
-                    let network = ip & mask
-                    let broadcast = network | ~mask
-                    guard broadcast > network + 1 else { continue }
-                    let hostCount = broadcast - network - 1
+                    let ip: UInt32 = UInt32(bigEndian: ipSocket.sin_addr.s_addr)
+                    let mask: UInt32 = UInt32(bigEndian: maskSocket.sin_addr.s_addr)
+                    let network: UInt32 = ip & mask
+                    let broadcast: UInt32 = network | ~mask
+                    guard broadcast > network + UInt32(1) else { continue }
+                    let hostCount: UInt32 = broadcast - network - UInt32(1)
                     // Avoid an unexpectedly huge scan on unusual networks.
                     guard hostCount <= 1022 else { continue }
-                    for host in (network + 1)..<broadcast where host != ip {
-                        let value = in_addr(s_addr: htonl(host))
+                    for host in (network + UInt32(1))..<broadcast where host != ip {
+                        var value = in_addr(s_addr: host.bigEndian)
                         var addressBuffer = [CChar](repeating: 0, count: Int(INET_ADDRSTRLEN))
-                        var mutableValue = value
-                        if inet_ntop(AF_INET, &mutableValue, &addressBuffer, socklen_t(INET_ADDRSTRLEN)) != nil {
+                        if inet_ntop(AF_INET, &value, &addressBuffer, socklen_t(INET_ADDRSTRLEN)) != nil {
                             candidates.insert(String(cString: addressBuffer))
                         }
                     }
