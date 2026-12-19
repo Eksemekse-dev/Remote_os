@@ -165,7 +165,7 @@ void ApplyControl(JsonElement message)
             Native.MouseEvent(0x0800, 0, 0, message.GetProperty("delta").GetInt32(), UIntPtr.Zero);
             break;
         case "text":
-            SendKeys.SendWait((message.GetProperty("value").GetString() ?? "").Replace("+", "{+}").Replace("%", "{%}").Replace("^", "{^}").Replace("~", "{~}"));
+            Native.SendText(message.GetProperty("value").GetString() ?? "");
             break;
     }
 }
@@ -194,4 +194,34 @@ static class Native
     [DllImport("user32.dll")] internal static extern bool SetCursorPos(int x, int y);
     [DllImport("user32.dll")] internal static extern bool GetCursorPos(out POINT point);
     [DllImport("user32.dll", EntryPoint = "mouse_event")] internal static extern void MouseEvent(uint flags, uint dx, uint dy, int data, UIntPtr extraInfo);
+    [StructLayout(LayoutKind.Sequential)] internal struct KeyboardInput
+    {
+        public ushort VirtualKey;
+        public ushort ScanCode;
+        public uint Flags;
+        public uint Time;
+        public UIntPtr ExtraInfo;
+    }
+    [StructLayout(LayoutKind.Explicit)] internal struct InputUnion
+    {
+        [FieldOffset(0)] public KeyboardInput Keyboard;
+    }
+    [StructLayout(LayoutKind.Sequential)] internal struct Input
+    {
+        public uint Type;
+        public InputUnion Data;
+    }
+    [DllImport("user32.dll", SetLastError = true)] private static extern uint SendInput(uint count, Input[] inputs, int size);
+    internal static void SendText(string value)
+    {
+        foreach (var character in value)
+        {
+            var inputs = new Input[2];
+            inputs[0].Type = 1;
+            inputs[0].Data.Keyboard = new KeyboardInput { ScanCode = character, Flags = 0x0004 };
+            inputs[1].Type = 1;
+            inputs[1].Data.Keyboard = new KeyboardInput { ScanCode = character, Flags = 0x0004 | 0x0002 };
+            SendInput(2, inputs, Marshal.SizeOf<Input>());
+        }
+    }
 }
