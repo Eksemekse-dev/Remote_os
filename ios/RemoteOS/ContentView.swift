@@ -1,18 +1,21 @@
 import SwiftUI
 import Network
 import UIKit
+import Darwin
 
 struct ContentView: View {
-    @State private var host = UserDefaults.standard.string(forKey: "host") ?? "192.168.1.10"
+    @State private var host = UserDefaults.standard.string(forKey: "host") ?? ""
     @State private var port = UserDefaults.standard.string(forKey: "port") ?? "8765"
     @State private var pairingKey = UserDefaults.standard.string(forKey: "pairingKey") ?? ""
-    @State private var status = "Not connected"
+    @State private var status = "Searching for Windows computers…"
     @State private var mode = "Screen"
     @State private var frame: UIImage?
     @State private var client: RemoteClient?
     @State private var wakeMAC = ""
     @State private var textToSend = ""
     @State private var lastDrag = CGSize.zero
+    @State private var discoveredHosts: [DiscoveredHost] = []
+    @State private var isSearching = false
 
     var body: some View {
         NavigationStack {
@@ -21,11 +24,46 @@ struct ContentView: View {
                     TextField("Windows IP", text: $host).textInputAutocapitalization(.never).keyboardType(.decimalPad)
                     TextField("Port", text: $port).keyboardType(.numberPad).frame(width: 65)
                 }.textFieldStyle(.roundedBorder)
+
                 HStack {
                     Button(pairingKey.isEmpty ? "Pair device" : "Connect") { Task { await connect() } }
                         .buttonStyle(.borderedProminent)
                     Text(status).font(.caption).lineLimit(2)
                 }
+
+                HStack {
+                    Button(isSearching ? "Searching…" : "Find Windows PC") { Task { await discoverWindows() } }
+                        .disabled(isSearching)
+                    if !discoveredHosts.isEmpty {
+                        Text("\(discoveredHosts.count) found").font(.caption).foregroundStyle(.secondary)
+                    }
+                }
+
+                if !discoveredHosts.isEmpty {
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text("Computers on this Wi-Fi").font(.caption).foregroundStyle(.secondary)
+                        ForEach(discoveredHosts) { item in
+                            Button {
+                                host = item.host
+                                pairingKey = ""
+                                UserDefaults.standard.set(item.host, forKey: "host")
+                                UserDefaults.standard.removeObject(forKey: "pairingKey")
+                                status = "Found \(item.name). Tap Pair device."
+                            } label: {
+                                HStack {
+                                    Image(systemName: "desktopcomputer")
+                                    VStack(alignment: .leading) {
+                                        Text(item.name).foregroundStyle(.primary)
+                                        Text(item.host + ":" + String(item.port)).font(.caption).foregroundStyle(.secondary)
+                                    }
+                                    Spacer()
+                                    if host == item.host { Image(systemName: "checkmark.circle.fill") }
+                                }
+                            }.buttonStyle(.plain)
+                        }
+                    }.frame(maxWidth: .infinity, alignment: .leading)
+                }
+
                 Picker("Mode", selection: $mode) {
                     Text("Screen").tag("Screen")
                     Text("Mouse").tag("Mouse")
@@ -77,11 +115,66 @@ struct ContentView: View {
                     Button("Wake") { WakeOnLAN.send(mac: wakeMAC) }
                 }
             }.padding().navigationTitle("RemoteOS")
+                .task { await discoverWindows() }
         }
     }
 
+    private func discoverWindows() async {
+        guard !isSearching else { return }
+        isSearching = true
+        status = "Searching on the current Wi-Fi…"
+        defer { isSearching = false }
+
+        let addresses = LocalNetwork.ipv4AddressesInCurrentSubnet()
+        guard !addresses.isEmpty else {
+            status = "Could not detect the Wi-Fi subnet. Enter the Windows IP manually."
+            return
+        }
+
+        var found: [DiscoveredHost] = []
+        for start in stride(from: 0, to: addresses.count, by: 32) {
+            let batch = Array(addresses[start..<min(start + 32, addresses.count)])
+            let results = await withTaskGroup(of: DiscoveredHost?.self, returning: [DiscoveredHost].self) { group in
+                for address in batch {
+                    group.addTask { await Self.probe(address: address, port: UInt16(port) ?? 8765) }
+                }
+                var matches: [DiscoveredHost] = []
+                for await result in group {
+                    if let result { matches.append(result) }
+                }
+                return matches
+            }
+            found.append(contentsOf: results)
+        }
+
+        discoveredHosts = found.sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
+        if let first = discoveredHosts.first, discoveredHosts.count == 1 {
+            host = first.host
+            UserDefaults.standard.set(first.host, forKey: "host")
+            status = "Found \(first.name). Tap Pair device."
+        } else if discoveredHosts.isEmpty {
+            status = "No RemoteOS PC found. Check same Wi-Fi and Windows firewall."
+        } else {
+            status = "Found \(discoveredHosts.count) PCs. Select the right one."
+        }
+    }
+
+    private static func probe(address: String, port: UInt16) async -> DiscoveredHost? {
+        guard let url = URL(string: "http://\(address):\(port)/discover") else { return nil }
+        var request = URLRequest(url: url)
+        request.httpMethod = "GET"
+        request.timeoutInterval = 0.7
+        do {
+            let (data, response) = try await URLSession.shared.data(for: request)
+            guard (response as? HTTPURLResponse)?.statusCode == 200 else { return nil }
+            let result = try JSONDecoder().decode(DiscoveryResponse.self, from: data)
+            guard result.service == "RemoteOS", result.status == "ready" else { return nil }
+            return DiscoveredHost(host: address, name: result.host, port: result.port)
+        } catch { return nil }
+    }
+
     private func connect() async {
-        guard let p = UInt16(port), !host.isEmpty else { status = "Enter a valid host and port"; return }
+        guard let p = UInt16(port), !host.isEmpty else { status = "Select a PC or enter its IP"; return }
         UserDefaults.standard.set(host, forKey: "host")
         UserDefaults.standard.set(port, forKey: "port")
         do {
@@ -97,6 +190,46 @@ struct ContentView: View {
         } catch { status = error.localizedDescription }
     }
     private func send(_ payload: [String: Any]) { client?.send(payload) }
+}
+
+private struct DiscoveryResponse: Decodable {
+    let service: String
+    let status: String
+    let host: String
+    let port: UInt16
+}
+private struct DiscoveredHost: Identifiable {
+    let host: String
+    let name: String
+    let port: UInt16
+    var id: String { host }
+}
+
+private enum LocalNetwork {
+    static func ipv4AddressesInCurrentSubnet() -> [String] {
+        var interfaces: UnsafeMutablePointer<ifaddrs>?
+        guard getifaddrs(&interfaces) == 0, let first = interfaces else { return [] }
+        defer { freeifaddrs(interfaces) }
+
+        var localIPs: [String] = []
+        var cursor: UnsafeMutablePointer<ifaddrs>? = first
+        while let item = cursor {
+            let interface = item.pointee
+            if let address = interface.ifa_addr,
+               address.pointee.sa_family == UInt8(AF_INET),
+               String(cString: interface.ifa_name).hasPrefix("en") {
+                let socketAddress = address.withMemoryRebound(to: sockaddr_in.self, capacity: 1) { $0.pointee }
+                let ip = String(cString: inet_ntoa(socketAddress.sin_addr))
+                let octets = ip.split(separator: ".")
+                if octets.count == 4, let last = Int(octets[3]), last > 0, last < 255 {
+                    let prefix = octets.prefix(3).joined(separator: ".")
+                    localIPs.append(contentsOf: (1...254).filter { $0 != last }.map { "\(prefix).\($0)" })
+                }
+            }
+            cursor = interface.ifa_next
+        }
+        return Array(Set(localIPs)).sorted()
+    }
 }
 
 @MainActor final class RemoteClient: ObservableObject {
