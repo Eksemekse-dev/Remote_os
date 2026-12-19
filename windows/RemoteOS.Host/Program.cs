@@ -34,6 +34,12 @@ async Task Handle(HttpListenerContext context)
     try
     {
         var path = context.Request.Url?.AbsolutePath ?? "/";
+        if (path == "/discover" && context.Request.HttpMethod == "GET")
+        {
+            await Reply(context, JsonSerializer.Serialize(new { service = "RemoteOS", status = "ready", host = Environment.MachineName, port = Port }));
+            return;
+        }
+
         if (path == "/pair" && context.Request.HttpMethod == "POST")
         {
             var code = Convert.ToHexString(RandomNumberGenerator.GetBytes(3));
