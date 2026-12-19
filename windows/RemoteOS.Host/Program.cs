@@ -96,30 +96,47 @@ async Task Handle(HttpListenerContext context)
 
 async Task ServeSocket(WebSocket socket)
 {
-    var buffer = new byte[16 * 1024];
-    while (socket.State == WebSocketState.Open)
+    using var stop = new CancellationTokenSource();
+    var sender = Task.Run(async () =>
     {
-        try
+        while (socket.State == WebSocketState.Open && !stop.IsCancellationRequested)
         {
-            using var bitmap = new Bitmap(Screen.PrimaryScreen!.Bounds.Width, Screen.PrimaryScreen.Bounds.Height);
-            using (var graphics = Graphics.FromImage(bitmap))
-                graphics.CopyFromScreen(0, 0, 0, 0, bitmap.Size);
-
-            using var stream = new MemoryStream();
-            bitmap.Save(stream, ImageFormat.Jpeg);
-            await socket.SendAsync(stream.ToArray(), WebSocketMessageType.Binary, true, CancellationToken.None);
-
-            var receive = await socket.ReceiveAsync(buffer, CancellationToken.None);
-            if (receive.MessageType == WebSocketMessageType.Close) break;
-            var json = Encoding.UTF8.GetString(buffer, 0, receive.Count);
-            using var document = JsonDocument.Parse(json);
-            ApplyControl(document.RootElement);
-            await Task.Delay(60);
+            try
+            {
+                using var bitmap = new Bitmap(Screen.PrimaryScreen!.Bounds.Width, Screen.PrimaryScreen.Bounds.Height);
+                using (var graphics = Graphics.FromImage(bitmap))
+                    graphics.CopyFromScreen(0, 0, 0, 0, bitmap.Size);
+                using var stream = new MemoryStream();
+                bitmap.Save(stream, ImageFormat.Jpeg);
+                await socket.SendAsync(stream.ToArray(), WebSocketMessageType.Binary, true, stop.Token);
+                await Task.Delay(100, stop.Token);
+            }
+            catch { break; }
         }
-        catch (WebSocketException) { break; }
-        catch (JsonException) { }
-        catch (Exception) { await Task.Delay(250); }
-    }
+    });
+    var receiver = Task.Run(async () =>
+    {
+        var buffer = new byte[16 * 1024];
+        while (socket.State == WebSocketState.Open && !stop.IsCancellationRequested)
+        {
+            try
+            {
+                using var message = new MemoryStream();
+                WebSocketReceiveResult result;
+                do
+                {
+                    result = await socket.ReceiveAsync(buffer, stop.Token);
+                    if (result.MessageType == WebSocketMessageType.Close) return;
+                    message.Write(buffer, 0, result.Count);
+                } while (!result.EndOfMessage);
+                using var document = JsonDocument.Parse(message.ToArray());
+                ApplyControl(document.RootElement);
+            }
+            catch { break; }
+        }
+    });
+    await Task.WhenAny(sender, receiver);
+    stop.Cancel();
     try { await socket.CloseAsync(WebSocketCloseStatus.NormalClosure, "closed", CancellationToken.None); } catch { }
 }
 
