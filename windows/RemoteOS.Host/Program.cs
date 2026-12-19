@@ -59,7 +59,8 @@ async Task Handle(HttpListenerContext context)
 
         if (path == "/approve" && context.Request.HttpMethod == "POST")
         {
-            if (context.Request.RemoteEndPoint?.Address is not { } address || !IPAddress.IsLoopback(address))
+            var remoteAddress = context.Request.RemoteEndPoint?.Address;
+            if (remoteAddress is null || !IPAddress.IsLoopback(remoteAddress))
             {
                 context.Response.StatusCode = 403;
                 context.Response.Close();
@@ -108,7 +109,7 @@ async Task ServeSocket(WebSocket socket)
                     graphics.CopyFromScreen(0, 0, 0, 0, bitmap.Size);
                 using var stream = new MemoryStream();
                 bitmap.Save(stream, ImageFormat.Jpeg);
-                await socket.SendAsync(stream.ToArray(), WebSocketMessageType.Binary, true, stop.Token);
+                await socket.SendAsync(new ArraySegment<byte>(stream.ToArray()), WebSocketMessageType.Binary, true, stop.Token);
                 await Task.Delay(100, stop.Token);
             }
             catch { break; }
@@ -125,7 +126,7 @@ async Task ServeSocket(WebSocket socket)
                 WebSocketReceiveResult result;
                 do
                 {
-                    result = await socket.ReceiveAsync(buffer, stop.Token);
+                    result = await socket.ReceiveAsync(new ArraySegment<byte>(buffer), stop.Token);
                     if (result.MessageType == WebSocketMessageType.Close) return;
                     message.Write(buffer, 0, result.Count);
                 } while (!result.EndOfMessage);
