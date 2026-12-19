@@ -163,7 +163,7 @@ struct ContentView: View {
         guard let url = URL(string: "http://\(address):\(port)/discover") else { return nil }
         var request = URLRequest(url: url)
         request.httpMethod = "GET"
-        request.timeoutInterval = 0.7
+        request.timeoutInterval = 2.5
         do {
             let (data, response) = try await URLSession.shared.data(for: request)
             guard (response as? HTTPURLResponse)?.statusCode == 200 else { return nil }
@@ -211,24 +211,43 @@ private enum LocalNetwork {
         guard getifaddrs(&interfaces) == 0, let first = interfaces else { return [] }
         defer { freeifaddrs(interfaces) }
 
-        var localIPs: [String] = []
+        var candidates = Set<String>()
         var cursor: UnsafeMutablePointer<ifaddrs>? = first
         while let item = cursor {
             let interface = item.pointee
             if let address = interface.ifa_addr,
+               let netmask = interface.ifa_netmask,
                address.pointee.sa_family == UInt8(AF_INET),
-               String(cString: interface.ifa_name).hasPrefix("en") {
-                let socketAddress = address.withMemoryRebound(to: sockaddr_in.self, capacity: 1) { $0.pointee }
-                let ip = String(cString: inet_ntoa(socketAddress.sin_addr))
-                let octets = ip.split(separator: ".")
-                if octets.count == 4, let last = Int(octets[3]), last > 0, last < 255 {
-                    let prefix = octets.prefix(3).joined(separator: ".")
-                    localIPs.append(contentsOf: (1...254).filter { $0 != last }.map { "\(prefix).\($0)" })
+               netmask.pointee.sa_family == UInt8(AF_INET) {
+                let name = String(cString: interface.ifa_name)
+                // Wi-Fi on iPhone is normally en0. Ignore loopback and point-to-point links.
+                if name.hasPrefix("en"), (interface.ifa_flags & UInt32(IFF_LOOPBACK)) == 0 {
+                    let ipSocket = address.withMemoryRebound(to: sockaddr_in.self, capacity: 1) { $0.pointee }
+                    let maskSocket = netmask.withMemoryRebound(to: sockaddr_in.self, capacity: 1) { $0.pointee }
+                    let ip = ntohl(ipSocket.sin_addr.s_addr)
+                    let mask = ntohl(maskSocket.sin_addr.s_addr)
+                    let network = ip & mask
+                    let broadcast = network | ~mask
+                    guard broadcast > network + 1 else { continue }
+                    let hostCount = broadcast - network - 1
+                    // Avoid an unexpectedly huge scan on unusual networks.
+                    guard hostCount <= 1022 else { continue }
+                    for host in (network + 1)..<broadcast where host != ip {
+                        let value = in_addr(s_addr: htonl(host))
+                        if let cString = inet_ntop(AF_INET, [UInt8](repeating: 0, count: 16), nil, 0) {
+                            _ = cString
+                        }
+                        var addressBuffer = [CChar](repeating: 0, count: Int(INET_ADDRSTRLEN))
+                        var mutableValue = value
+                        if inet_ntop(AF_INET, &mutableValue, &addressBuffer, socklen_t(INET_ADDRSTRLEN)) != nil {
+                            candidates.insert(String(cString: addressBuffer))
+                        }
+                    }
                 }
             }
             cursor = interface.ifa_next
         }
-        return Array(Set(localIPs)).sorted()
+        return candidates.sorted()
     }
 }
 
