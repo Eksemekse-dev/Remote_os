@@ -234,9 +234,6 @@ private enum LocalNetwork {
                     guard hostCount <= 1022 else { continue }
                     for host in (network + 1)..<broadcast where host != ip {
                         let value = in_addr(s_addr: htonl(host))
-                        if let cString = inet_ntop(AF_INET, [UInt8](repeating: 0, count: 16), nil, 0) {
-                            _ = cString
-                        }
                         var addressBuffer = [CChar](repeating: 0, count: Int(INET_ADDRSTRLEN))
                         var mutableValue = value
                         if inet_ntop(AF_INET, &mutableValue, &addressBuffer, socklen_t(INET_ADDRSTRLEN)) != nil {
