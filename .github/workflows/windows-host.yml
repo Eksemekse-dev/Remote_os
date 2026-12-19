@@ -1,0 +1,25 @@
+name: Windows host build
+
+on:
+  push:
+    paths:
+      - "windows/**"
+      - ".github/workflows/windows-host.yml"
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "8.0.x"
+      - name: Publish self-contained Windows host
+        run: dotnet publish windows/RemoteOS.Host/RemoteOS.Host.csproj -c Release -r win-x64 --self-contained true -o publish/RemoteOS
+      - name: Upload Windows host
+        uses: actions/upload-artifact@v4
+        with:
+          name: RemoteOS-Windows-x64
+          path: publish/RemoteOS/
+          if-no-files-found: error
