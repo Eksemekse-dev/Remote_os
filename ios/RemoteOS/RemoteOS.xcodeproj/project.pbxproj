@@ -1,0 +1,28 @@
+// !$*UTF8*$!
+{
+ archiveVersion = 1;
+ classes = {};
+ objectVersion = 56;
+ objects = {
+  A00000000000000000000001 = {isa = PBXProject; buildConfigurationList = A00000000000000000000010; compatibilityVersion = "Xcode 14.0"; mainGroup = A00000000000000000000002; productRefGroup = A00000000000000000000003; projectDirPath = ""; projectRoot = ""; targets = (A00000000000000000000004,); };
+  A00000000000000000000002 = {isa = PBXGroup; children = (A00000000000000000000005,A00000000000000000000006,A00000000000000000000007,); sourceTree = "<group>"; };
+  A00000000000000000000003 = {isa = PBXGroup; children = (A00000000000000000000008,); name = Products; sourceTree = "<group>"; };
+  A00000000000000000000004 = {isa = PBXNativeTarget; buildConfigurationList = A00000000000000000000011; buildPhases = (A00000000000000000000012,A00000000000000000000013,A00000000000000000000014,); buildRules = (); dependencies = (); name = RemoteOS; productName = RemoteOS; productReference = A00000000000000000000008; productType = "com.apple.product-type.application"; };
+  A00000000000000000000005 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RemoteOSApp.swift; sourceTree = "<group>"; };
+  A00000000000000000000006 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContentView.swift; sourceTree = "<group>"; };
+  A00000000000000000000007 = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+  A00000000000000000000008 = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = RemoteOS.app; sourceTree = BUILT_PRODUCTS_DIR; };
+  A00000000000000000000010 = {isa = XCConfigurationList; buildConfigurations = (A00000000000000000000015,A00000000000000000000016,); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
+  A00000000000000000000011 = {isa = XCConfigurationList; buildConfigurations = (A00000000000000000000017,A00000000000000000000018,); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
+  A00000000000000000000012 = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (A00000000000000000000019,A00000000000000000000020,); runOnlyForDeploymentPostprocessing = 0; };
+  A00000000000000000000013 = {isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
+  A00000000000000000000014 = {isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
+  A00000000000000000000015 = {isa = XCBuildConfiguration; buildSettings = {IPHONEOS_DEPLOYMENT_TARGET = 16.0; SDKROOT = iphoneos; SWIFT_VERSION = 5.0; }; name = Debug; };
+  A00000000000000000000016 = {isa = XCBuildConfiguration; buildSettings = {IPHONEOS_DEPLOYMENT_TARGET = 16.0; SDKROOT = iphoneos; SWIFT_VERSION = 5.0; PRODUCT_BUNDLE_IDENTIFIER = dev.eksemekse.remoteos; PRODUCT_NAME = "$(TARGET_NAME)"; INFOPLIST_FILE = Info.plist; GENERATE_INFOPLIST_FILE = NO; TARGETED_DEVICE_FAMILY = "1"; CODE_SIGNING_ALLOWED = NO; }; name = Release; };
+  A00000000000000000000017 = {isa = XCBuildConfiguration; buildSettings = {IPHONEOS_DEPLOYMENT_TARGET = 16.0; SDKROOT = iphoneos; SWIFT_VERSION = 5.0; PRODUCT_BUNDLE_IDENTIFIER = dev.eksemekse.remoteos; PRODUCT_NAME = "$(TARGET_NAME)"; INFOPLIST_FILE = Info.plist; GENERATE_INFOPLIST_FILE = NO; TARGETED_DEVICE_FAMILY = "1"; }; name = Debug; };
+  A00000000000000000000018 = {isa = XCBuildConfiguration; buildSettings = {IPHONEOS_DEPLOYMENT_TARGET = 16.0; SDKROOT = iphoneos; SWIFT_VERSION = 5.0; PRODUCT_BUNDLE_IDENTIFIER = dev.eksemekse.remoteos; PRODUCT_NAME = "$(TARGET_NAME)"; INFOPLIST_FILE = Info.plist; GENERATE_INFOPLIST_FILE = NO; TARGETED_DEVICE_FAMILY = "1"; CODE_SIGNING_ALLOWED = NO; }; name = Release; };
+  A00000000000000000000019 = {isa = PBXBuildFile; fileRef = A00000000000000000000005; };
+  A00000000000000000000020 = {isa = PBXBuildFile; fileRef = A00000000000000000000006; };
+ };
+ rootObject = A00000000000000000000001;
+}
